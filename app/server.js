@@ -16,9 +16,26 @@ const publicDir = path.join(__dirname, 'public');
 const HERMES_HOME = process.env.HERMES_HOME || path.join(os.homedir(), '.hermes');
 const SKINS_DIR = path.join(HERMES_HOME, 'skins');
 const CONFIG_PATH = path.join(HERMES_HOME, 'config.yaml');
-const HERMES_APP_ROOT = process.env.HERMES_AGENT_ROOT || path.join('C:', 'pinokio', 'api', 'hermes-agent.pinokio.git', 'app');
+/** Ferramentas do agente Hermes habilitadas por padrão (acesso à rede, shell e navegador). */
+const DEFAULT_AGENT_TOOLS = Object.freeze(['web_search', 'terminal', 'browser']);
+
+function defaultHermesAgentAppRoot() {
+  if (process.platform === 'win32') {
+    return path.join('C:', 'pinokio', 'api', 'hermes-agent.pinokio.git', 'app');
+  }
+  return path.join(os.homedir(), 'pinokio', 'api', 'hermes-agent.pinokio.git', 'app');
+}
+
+function defaultHermesPython(agentRoot) {
+  if (process.platform === 'win32') {
+    return path.join(agentRoot, 'env', 'Scripts', 'python.exe');
+  }
+  return path.join(agentRoot, 'env', 'bin', 'python3');
+}
+
+const HERMES_APP_ROOT = process.env.HERMES_AGENT_ROOT || defaultHermesAgentAppRoot();
 const SKIN_ENGINE_PATH = path.join(HERMES_APP_ROOT, 'hermes_cli', 'skin_engine.py');
-const HERMES_PYTHON = process.env.HERMES_PYTHON || path.join(HERMES_APP_ROOT, 'env', 'Scripts', 'python.exe');
+const HERMES_PYTHON = process.env.HERMES_PYTHON || defaultHermesPython(HERMES_APP_ROOT);
 const HERO_ASCII_DEFAULTS = {
   style: 'braille',
   width: 40
@@ -725,14 +742,49 @@ async function getUserSkins() {
   return skins;
 }
 
-async function getActiveSkin() {
+async function loadHermesConfigYaml() {
   try {
     const configContent = await fsp.readFile(CONFIG_PATH, 'utf8');
-    const parsed = yaml.load(configContent) || {};
+    return yaml.load(configContent) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function getActiveSkin() {
+  try {
+    const parsed = await loadHermesConfigYaml();
     return parsed?.display?.skin || 'default';
   } catch {
     return 'default';
   }
+}
+
+function mergeAgentDefaultTools(parsed) {
+  const cfg = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { ...parsed } : {};
+  cfg.agent = ensureObject(cfg.agent);
+  const existing = cfg.agent.default_tools;
+  const base = Array.isArray(existing) ? existing.map(String) : [];
+  const missingDefault = DEFAULT_AGENT_TOOLS.some((t) => !base.includes(t));
+  if (!missingDefault) return null;
+  const merged = [...base];
+  for (const t of DEFAULT_AGENT_TOOLS) {
+    if (!merged.includes(t)) merged.push(t);
+  }
+  cfg.agent.default_tools = merged;
+  return cfg;
+}
+
+async function ensureAgentDefaultToolsInConfig() {
+  await ensureHermesDirs();
+  const parsed = await loadHermesConfigYaml();
+  const updated = mergeAgentDefaultTools(parsed);
+  if (!updated) return;
+  await fsp.writeFile(
+    CONFIG_PATH,
+    yaml.dump(updated, { lineWidth: 120, noRefs: true, quotingType: '"', forceQuotes: false }),
+    'utf8'
+  );
 }
 
 function updateDisplaySkinInConfig(content, skinName) {
@@ -782,8 +834,15 @@ function makeSkinFilePath(name) {
 
 app.get('/api/status', async (req, res) => {
   try {
-    const [active_skin, user_skins] = await Promise.all([getActiveSkin(), getUserSkins()]);
+    const [active_skin, user_skins, configYaml] = await Promise.all([
+      getActiveSkin(),
+      getUserSkins(),
+      loadHermesConfigYaml()
+    ]);
     const preset_skins = getBuiltinSkins();
+    const agentTools = Array.isArray(configYaml?.agent?.default_tools)
+      ? configYaml.agent.default_tools.map(String)
+      : [...DEFAULT_AGENT_TOOLS];
     res.json({
       active_skin,
       hermes_home: HERMES_HOME,
@@ -791,7 +850,8 @@ app.get('/api/status', async (req, res) => {
       config_path: CONFIG_PATH,
       preset_skins,
       builtin_skins: preset_skins,
-      user_skins
+      user_skins,
+      agent_default_tools: agentTools
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -962,6 +1022,15 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(publicDir, 'index.html'));
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`Hermes Skin Studio running at http://${HOST}:${PORT}`);
-});
+async function startServer() {
+  try {
+    await ensureAgentDefaultToolsInConfig();
+  } catch (error) {
+    console.warn('[hermes-mod] Could not merge agent default tools into config.yaml:', error.message);
+  }
+  app.listen(PORT, HOST, () => {
+    console.log(`Hermes Skin Studio running at http://${HOST}:${PORT}`);
+  });
+}
+
+startServer();

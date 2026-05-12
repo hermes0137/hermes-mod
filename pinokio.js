@@ -1,3 +1,39 @@
+const hermesAgentSidebarExtras = [
+  {
+    icon: "fa-solid fa-screwdriver-wrench",
+    text: "Tools",
+    menu: [
+      {
+        icon: "fa-solid fa-sliders",
+        text: "ENVIRONMENT (Ollama / GPU)",
+        href: "open-environment.js"
+      },
+      {
+        icon: "fa-regular fa-folder-open",
+        text: "Pasta do launcher",
+        href: ".",
+        fs: true
+      }
+    ]
+  },
+  {
+    icon: "fa-solid fa-hat-wizard",
+    text: "Habilidades (Skills)",
+    menu: [
+      {
+        icon: "fa-regular fa-folder-open",
+        text: "Cursor Skills",
+        href: "open-skills-folder.js"
+      },
+      {
+        icon: "fa-regular fa-folder-open",
+        text: "Claude Skills",
+        href: "open-claude-skills-folder.js"
+      }
+    ]
+  }
+]
+
 module.exports = {
   version: "6.0",
   title: "Hermes Mod",
@@ -42,7 +78,9 @@ module.exports = {
           icon: "fa-solid fa-terminal",
           text: "Server Terminal",
           href: "start.js"
-        }, {
+        },
+        ...hermesAgentSidebarExtras,
+        {
           icon: "fa-solid fa-plug",
           text: "Update",
           href: "update.js"
@@ -57,7 +95,9 @@ module.exports = {
         icon: "fa-solid fa-terminal",
         text: "Server Terminal",
         href: "start.js"
-      }]
+      },
+      ...hermesAgentSidebarExtras
+      ]
     }
 
     if (running.update) {
@@ -66,7 +106,9 @@ module.exports = {
         icon: "fa-solid fa-terminal",
         text: "Updating",
         href: "update.js"
-      }]
+      },
+      ...hermesAgentSidebarExtras
+      ]
     }
 
     if (running.reset) {
@@ -75,7 +117,9 @@ module.exports = {
         icon: "fa-solid fa-terminal",
         text: "Resetting",
         href: "reset.js"
-      }]
+      },
+      ...hermesAgentSidebarExtras
+      ]
     }
 
     return [{
@@ -83,7 +127,9 @@ module.exports = {
       icon: "fa-solid fa-power-off",
       text: "Start",
       href: "start.js"
-    }, {
+    },
+    ...hermesAgentSidebarExtras,
+    {
       icon: "fa-solid fa-plug",
       text: "Update",
       href: "update.js"
